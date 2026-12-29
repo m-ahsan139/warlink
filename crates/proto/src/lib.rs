@@ -63,6 +63,18 @@ impl Ticket {
     pub fn public_key(&self) -> Result<PublicKey> { Ok(PublicKey::from(key32(&self.wg)?)) }
 }
 
+/// Order from the website to end access, signed with the same key as tickets.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Kick { pub act: String, pub net: String, #[serde(default, skip_serializing_if = "Option::is_none")] pub uid: Option<String>, #[serde(default, skip_serializing_if = "Option::is_none")] pub dev: Option<String>, pub iat: u64 }
+impl Kick {
+    pub fn sign(&self, key: &SigningKey) -> String { let b = URL_SAFE_NO_PAD.encode(serde_json::to_vec(self).expect("serialisable")); let s = key.sign(b.as_bytes()); format!("{b}.{}", URL_SAFE_NO_PAD.encode(s.to_bytes())) }
+    pub fn verify(raw: &str, key: &VerifyingKey) -> Result<Kick> {
+        ensure!(raw.len() < 2048); let (b, s) = raw.trim().split_once('.').context("malformed")?;
+        key.verify_strict(b.as_bytes(), &Signature::from_slice(&URL_SAFE_NO_PAD.decode(s)?)?)?;
+        let k: Kick = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(b)?)?; ensure!(k.act == "kick" && k.iat.abs_diff(now()) < CLOCK_SKEW, "stale order"); Ok(k)
+    }
+}
+
 /* ---------- Control channel ---------- */
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

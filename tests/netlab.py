@@ -13,14 +13,14 @@ def ns(n, c, check=True): return sh(f"ip netns exec {n} {c}", check)
 def add(n): sh(f"ip netns add {n}"); NS.append(n); ns(n, "ip link set lo up"); return n
 def ok(name, good, note=""): RESULTS.append((name, bool(good), note)); print(("PASS " if good else "FAIL ") + name + (f"  [{note}]" if note else ""), flush=True)
 
-SK, PK = sh(f"{CLI} signkey").split(); ADMIN = "test-admin-secret-0123456789"
+SK, PK = sh(f"{CLI} signkey").split()
 def netem():
     r = sp.run("ip netns add nt && ip netns exec nt tc qdisc add dev lo root netem delay 1ms", shell=True, capture_output=True); sh("ip netns del nt", False); return r.returncode == 0
 NETEM = netem()  # not every kernel can add delay
 def internet():
     add("inet"); ns("inet", "ip link add br0 type bridge"); ns("inet", "ip link set br0 up"); wan("srv", "198.51.100.1"); server()
 def server():
-    p = sp.Popen(["ip", "netns", "exec", "srv", SRV], env={**os.environ, "WARLINK_TICKET_PUBLIC_KEY": PK, "WARLINK_ADMIN_SECRET": ADMIN}, stdout=open(f"{T}/server.log", "a"), stderr=sp.STDOUT); PROCS.append(p); time.sleep(.5); return p
+    p = sp.Popen(["ip", "netns", "exec", "srv", SRV], env={**os.environ, "WARLINK_TICKET_PUBLIC_KEY": PK}, stdout=open(f"{T}/server.log", "a"), stderr=sp.STDOUT); PROCS.append(p); time.sleep(.5); return p
 def wan(n, ip, ms=0):
     add(n); sh(f"ip link add w-{n} netns inet type veth peer name wan netns {n}"); ns("inet", f"ip link set w-{n} master br0"); ns("inet", f"ip link set w-{n} up"); ns(n, f"ip addr add {ip}/24 dev wan"); ns(n, "ip link set wan up")
     if ms and NETEM: ns(n, f"tc qdisc add dev wan root netem delay {ms}ms"); ns("inet", f"tc qdisc add dev w-{n} root netem delay {ms}ms")
@@ -79,7 +79,7 @@ def two():
     ns("r2", "ip link set wan down"); time.sleep(12); lost = not a.linked(b); ns("r2", "ip link set wan up"); t = wait(lambda: a.linked(b) and b.linked(a) and a.ping(b, 3)[0] == 0, 40); ok("reconnects after a 12 s internet outage", lost and t, f"{t and round(t,1)} s")
     # removal
     # its connection is still half dead from the outage, the hard case
-    open(b.tf, "w").write("DENIED"); ns("srv", f"curl -s -X POST -H 'Authorization: Bearer {ADMIN}' -H 'content-type: application/json' -d '{{\"net\":\"WL-TEST-0001\",\"dev\":\"dev2\"}}' http://127.0.0.1:41821/admin/kick")
+    open(b.tf, "w").write("DENIED"); bad = ns("srv", f"curl -s -o /dev/null -w %{{http_code}} -d $({CLI} kick {sh(CLI+' signkey').split()[0]} WL-TEST-0001 dev2) http://127.0.0.1:41821/admin/kick"); ok("forged removal order is refused", bad == "401", bad); ns("srv", f"curl -s -d $({CLI} kick {SK} WL-TEST-0001 dev2) http://127.0.0.1:41821/admin/kick")
     cut = wait(lambda: not a.peer(b), 5); t = wait(lambda: b.st()["state"] == "failed", 25); l, _ = a.ping(b, 3); ok("a removed member is cut off", cut and l == 100, f"others drop it after {cut and round(cut,1)} s"); ok("the removed PC is told why", t, f"{t and round(t,1)} s: {b.st().get('error')}")
     b.p.wait(5); time.sleep(1.1); b.ticket(); b.up(); t = wait(lambda: a.linked(b), 20); ok("rejoining after approval works", t, f"{t and round(t,1)} s")
     a.down(); left = "wl0" not in ns(a.n, "ip link"); ok("disconnect removes the adapter", left); b.down()

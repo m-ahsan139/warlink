@@ -2,6 +2,7 @@
 //!   warlink-cli signkey                                   new website signing key
 //!   warlink-cli device                                    new device key
 //!   warlink-cli ticket SIGNKEY NET DEV NAME IP WGPUB TTL  sign a ticket (what the website does)
+//!   warlink-cli kick SIGNKEY NET DEV                     sign a removal
 //!   warlink-cli up TICKETFILE SERVER VERIFYKEY PRIVKEY [adapter] [statusfile]
 use anyhow::{Context, Result};
 use ed25519_dalek::SigningKey;
@@ -16,6 +17,7 @@ async fn main() -> Result<()> {
         "signkey" => { let s: [u8; 32] = random(); println!("{} {}", b64(&s), b64(SigningKey::from_bytes(&s).verifying_key().as_bytes())) }
         "device" => { let s: [u8; 32] = random(); println!("{} {}", b64(&s), b64(PublicKey::from(&StaticSecret::from(s)).as_bytes())) }
         "ticket" => { let t = Ticket { v: 1, net: g(2)?, dev: g(3)?, uid: g(3)?, name: g(4)?, ip: g(5)?.parse()?, prefix: 24, wg: g(6)?, host: false, iat: now(), exp: now() + g(7)?.parse::<u64>()? }; println!("{}", t.sign(&SigningKey::from_bytes(&key32(&g(1)?)?))) }
+        "kick" => println!("{}", Kick { act: "kick".into(), net: g(2)?, uid: None, dev: Some(g(3)?), iat: now() }.sign(&SigningKey::from_bytes(&key32(&g(1)?)?))),
         "up" => {
             let (file, server, key) = (g(1)?, g(2)?, key32(&g(3)?)?);
             let access = Arc::new(move || { let r = std::fs::read_to_string(&file).map_err(|e| AccessError::Temporary(e.to_string())).and_then(|t| if t.trim() == "DENIED" { Err(AccessError::Denied("removed from the network".into())) } else { Ok(Access { ticket: t.trim().into(), server: server.clone(), verify_key: key }) }); Box::pin(async move { r }) as _ });

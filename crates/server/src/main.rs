@@ -11,7 +11,7 @@ use ed25519_dalek::VerifyingKey;
 use futures_util::{SinkExt, StreamExt};
 use std::{collections::HashMap, net::{IpAddr, SocketAddr}, sync::{atomic::{AtomicU64, Ordering::Relaxed}, Arc, Mutex}, time::{Duration, Instant}};
 use tokio::{net::UdpSocket, sync::mpsc};
-use tracing::{debug, info, warn};
+use tracing::{debug, info};
 use warlink_proto::*;
 
 const MAX_PER_NETWORK: usize = 64;
@@ -39,7 +39,7 @@ impl Table {
         }
     }
 }
-struct App { key: VerifyingKey, admin: Option<String>, ports: [u16; 2], table: Mutex<Table>, relayed: AtomicU64, trust_proxy: bool }
+struct App { key: VerifyingKey, ports: [u16; 2], table: Mutex<Table>, relayed: AtomicU64, trust_proxy: bool }
 type Shared = Arc<App>;
 
 fn env(k: &str, d: &str) -> String { std::env::var(k).unwrap_or_else(|_| d.into()) }
@@ -49,9 +49,7 @@ async fn main() -> Result<()> {
     tracing_subscriber::fmt().with_env_filter(env("RUST_LOG", "info")).init();
     let key = VerifyingKey::from_bytes(&key32(&std::env::var("WARLINK_TICKET_PUBLIC_KEY").context("WARLINK_TICKET_PUBLIC_KEY is not set")?)?)?;
     let udp: u16 = env("WARLINK_UDP_PORT", "41820").parse()?; let tcp = env("WARLINK_LISTEN", "0.0.0.0:41821");
-    let admin = std::env::var("WARLINK_ADMIN_SECRET").ok().filter(|s| s.len() >= 24);
-    if admin.is_none() { warn!("WARLINK_ADMIN_SECRET is missing or shorter than 24 characters: removals take effect when tickets expire"); }
-    let app = Arc::new(App { key, admin, ports: [udp, udp + 1], table: Default::default(), relayed: 0.into(), trust_proxy: env("WARLINK_TRUST_PROXY", "0") == "1" });
+    let app = Arc::new(App { key, ports: [udp, udp + 1], table: Default::default(), relayed: 0.into(), trust_proxy: env("WARLINK_TRUST_PROXY", "0") == "1" });
 
     for (i, port) in app.ports.into_iter().enumerate() { let s = Arc::new(udp_socket(port)?); tokio::spawn(udp_loop(app.clone(), s, i == 0)); }
     let a = app.clone();
@@ -97,13 +95,10 @@ async fn udp_loop(app: Shared, sock: Arc<UdpSocket>, primary: bool) {
 
 async fn health(State(a): State<Shared>) -> impl IntoResponse { Json(serde_json::json!({ "ok": true, "sessions": a.table.lock().unwrap().sessions.len(), "relayed_bytes": a.relayed.load(Relaxed), "udp_ports": a.ports })) }
 
-#[derive(serde::Deserialize)]
-struct Kick { net: String, uid: Option<String>, dev: Option<String> }
 /// Called by the website when a member is removed, a device is revoked or a network is deleted.
-async fn kick(State(a): State<Shared>, h: HeaderMap, Json(k): Json<Kick>) -> impl IntoResponse {
-    let given = h.get("authorization").and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer ")).unwrap_or("");
-    match &a.admin { Some(s) if same(s.as_bytes(), given.as_bytes()) => {} _ => return (StatusCode::UNAUTHORIZED, Json(serde_json::json!({ "error": "unauthorized" }))) }
-    let r = Revoked { net: k.net.clone(), uid: k.uid, dev: k.dev, at: now() }; let mut t = a.table.lock().unwrap();
+async fn kick(State(a): State<Shared>, body: String) -> impl IntoResponse {
+    let Ok(k) = Kick::verify(&body, &a.key) else { return (StatusCode::UNAUTHORIZED, Json(serde_json::json!({ "error": "unauthorized" }))) };
+    let r = Revoked { net: k.net.clone(), uid: k.uid, dev: k.dev, at: k.iat }; let mut t = a.table.lock().unwrap();
     let hit: Vec<u32> = t.sessions.iter().filter(|(_, s)| s.net == k.net && r.hits(&s.net, &s.uid, &s.dev)).map(|(i, _)| *i).collect();
     for s in &hit { t.remove(*s, Some("You no longer have access to this network.")); }
     t.revoked.retain(|x| x.at + 86400 > now()); t.revoked.push(r);
