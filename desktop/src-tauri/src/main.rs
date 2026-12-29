@@ -77,4 +77,4 @@ fn main() {
             if busy { api.prevent_exit(); let h = h.clone(); tauri::async_runtime::spawn(async move { stop(&h.state::<App>()).await; h.exit(0); }); } });
 }
 #[tauri::command] fn pending_link(h: tauri::AppHandle) -> Option<String> { h.deep_link().get_current().ok().flatten().and_then(|u| u.first().map(|u| u.to_string())) }
-#[tauri::command] fn open_site(h: tauri::AppHandle, path: String) -> Res<()> { use tauri_plugin_opener::OpenerExt; if !path.starts_with('/') { return Err("bad path".into()) } h.opener().open_url(format!("{}{path}", option_env!("WARLINK_SITE").unwrap_or("https://warlink.vercel.app")), None::<&str>).map_err(|e| e.to_string()) }
+#[tauri::command] fn open_site(h: tauri::AppHandle, path: String) -> Res<()> { use tauri_plugin_opener::OpenerExt; if !path.starts_with('/') { return Err("bad path".into()) } h.opener().open_url(format!("{}{path}", option_env!("WARLINK_SITE").unwrap_or("https://warlink-one.vercel.app")), None::<&str>).map_err(|e| e.to_string()) }
