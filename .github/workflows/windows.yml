@@ -57,4 +57,6 @@ jobs:
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           cp in/*-setup.exe out/WARLINK-Setup.exe; cd out; for f in warlink-server WARLINK-Setup.exe; do sha256sum $f > $f.sha256; done
-          gh release create "$GITHUB_REF_NAME" * --title "WARLINK ${GITHUB_REF_NAME#v}" --notes "Early test version for 64-bit Windows 10 (1809 or newer) and Windows 11. The installer is not code-signed yet, so Windows shows a warning."
+          T="$GITHUB_REF_NAME"; N="Early test version for 64-bit Windows 10 (1809 or newer) and Windows 11. The installer is not code-signed yet, so Windows shows a warning."
+          gh release view "$T" >/dev/null 2>&1 || gh release create "$T" --title "WARLINK ${T#v}" --notes "$N"
+          gh release upload "$T" * --clobber
