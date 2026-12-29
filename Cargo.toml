@@ -1,0 +1,28 @@
+[workspace]
+resolver = "2"
+members = ["crates/proto", "crates/engine", "crates/server", "crates/cli"]
+exclude = ["desktop/src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[workspace.dependencies]
+warlink-proto = { path = "crates/proto" }
+warlink-engine = { path = "crates/engine" }
+anyhow = "1"
+base64 = "0.22"
+blake2 = "0.10"
+ed25519-dalek = "2"
+futures-util = "0.3"
+getrandom = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+
+[profile.release]
+lto = "thin"
+strip = true

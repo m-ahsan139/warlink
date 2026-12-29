@@ -1,0 +1,19 @@
+[package]
+name = "warlink-engine"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+warlink-proto.workspace = true
+anyhow.workspace = true
+boringtun = "0.7"
+ed25519-dalek.workspace = true
+futures-util.workspace = true
+if-addrs = "0.13"
+serde.workspace = true
+serde_json.workspace = true
+socket2 = "0.6"
+tokio.workspace = true
+tokio-tungstenite = { version = "0.28", features = ["rustls-tls-webpki-roots"] }
+tracing.workspace = true
+tun-rs = { version = "2.8", features = ["async_tokio"] }

@@ -1,0 +1,34 @@
+== two
+PASS two PCs behind separate NATs connect directly  [1.1 s]
+PASS ping through the tunnel  [0.458 ms, link delay is 0 ms, loss 0.0%]
+PASS app shows measured ping, jitter and loss  [0.4 ms, jitter 0.2, loss 0.0]
+PASS game UDP traffic arrives  [20/20 from 10.87.5.1]
+PASS LAN broadcast (server search) reaches the other PC  [20/20]
+PASS subnet broadcast reaches the other PC  [20/20]
+PASS traffic on the internet is unreadable (encrypted)  [1728 bytes captured]
+PASS direct traffic does not touch the server  [661 Mbit/s, 276 bytes relayed meanwhile]
+PASS game continues while the server is down  [loss 0.0%]
+PASS clients return to the server by themselves  [0.1 s]
+PASS still connected after that
+PASS blocked direct path falls back to the relay  [after 3.3 s, 0.557 ms]
+PASS returns to a direct path when possible  [0.9 s]
+PASS reconnects after a 12 s internet outage  [1.0 s]
+PASS a removed member is cut off  [others drop it after 0.3 s]
+PASS the removed PC is told why  [6.2 s: removed from the network]
+PASS rejoining after approval works  [0.9 s]
+PASS disconnect removes the adapter
+== security
+PASS forged ticket is refused  [the website issued a ticket this app cannot verify: ticket signature is not valid: signature error: Verification equation was not satisfied: Verification equation was not satisfied]
+PASS other networks stay invisible
+PASS stolen ticket without the device key is refused  [This PC's key does not match the one registered on the website. Sign out and in again.]
+== relay
+PASS two strict NATs connect through the relay  [1.1 s, NAT reported strict]
+PASS relay carries traffic  [0.546 ms, loss 0.0%]
+PASS strict with ordinary NAT connects  [relay]
+== ten
+PASS 10 PCs: all 45 pairs connected  [1.1 s, 28 direct, 17 relayed]
+PASS 10 PCs: simultaneous traffic on all 90 routes  [worst loss 0.0%, 4500 pings]
+PASS same house uses the local network  [0.37 ms]
+     memory per client MB: 5.4
+logs in /tmp/wlogdwcdia
+27/27 passed
