@@ -3,7 +3,7 @@
 //!   warlink-cli device                                    new device key
 //!   warlink-cli ticket SIGNKEY NET DEV NAME IP WGPUB TTL  sign a ticket (what the website does)
 //!   warlink-cli kick SIGNKEY NET DEV                     sign a removal
-//!   warlink-cli up TICKETFILE SERVER VERIFYKEY PRIVKEY [adapter] [statusfile]
+//!   warlink-cli up TICKETFILE SERVER VERIFYKEY PRIVKEY [adapter | "echo" for a test partner] [statusfile]
 use anyhow::{Context, Result};
 use ed25519_dalek::SigningKey;
 use std::sync::Arc;
@@ -21,7 +21,7 @@ async fn main() -> Result<()> {
         "up" => {
             let (file, server, key) = (g(1)?, g(2)?, key32(&g(3)?)?);
             let access = Arc::new(move || { let r = std::fs::read_to_string(&file).map_err(|e| AccessError::Temporary(e.to_string())).and_then(|t| if t.trim() == "DENIED" { Err(AccessError::Denied("removed from the network".into())) } else { Ok(Access { ticket: t.trim().into(), server: server.clone(), verify_key: key }) }); Box::pin(async move { r }) as _ });
-            let e = Engine::start(Config { private_key: key32(&g(4)?)?, access, adapter_name: a.get(5).cloned().unwrap_or(ADAPTER.into()), wintun: None, port: 0 });
+            let e = Engine::start(Config { private_key: key32(&g(4)?)?, access, adapter_name: a.get(5).cloned().unwrap_or(ADAPTER.into()), echo: a.get(5).is_some_and(|n| n == "echo"), wintun: std::env::var("WARLINK_WINTUN").ok(), port: 0 });
             let mut s = e.status(); let out = a.get(6).cloned();
             #[cfg(unix)] let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
             #[cfg(unix)] let ended = async { term.recv().await; }; #[cfg(not(unix))] let ended = std::future::pending::<()>();

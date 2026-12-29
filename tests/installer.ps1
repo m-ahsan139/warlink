@@ -1,0 +1,8 @@
+$ErrorActionPreference = "Stop"; $bad = 0; function Check($n, $ok, $note) { if ($ok) { "PASS $n  [$note]" } else { "FAIL $n  [$note]"; $script:bad++ } }
+"Windows build $([Environment]::OSVersion.Version.Build)"; $f = Get-ChildItem *setup.exe | Select-Object -First 1; "$($f.Name) $([math]::Round($f.Length / 1MB, 1)) MB, signature: $((Get-AuthenticodeSignature $f).Status)"
+$p = Start-Process $f.FullName "/S" -PassThru -Wait; $dir = "$env:ProgramFiles\WARLINK"; Check "installs silently" (($p.ExitCode -eq 0) -and (Test-Path "$dir\warlink.exe")) $dir; Check "network driver is included" (Test-Path "$dir\wintun.dll") ""
+Check "firewall rules are added" ((netsh advfirewall firewall show rule name=WARLINK | Select-String "Rule Name").Count -eq 2) ""; Check "website buttons can open the app" (Test-Path "Registry::HKEY_LOCAL_MACHINE\Software\Classes\warlink") ""
+$a = Start-Process "$dir\warlink.exe" -PassThru; Start-Sleep 12; $a.Refresh(); Check "app starts and shows its window" ((-not $a.HasExited) -and ($a.MainWindowTitle -eq "WARLINK")) "title '$($a.MainWindowTitle)'"
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing; try { $b = [Windows.Forms.SystemInformation]::VirtualScreen; $i = [Drawing.Bitmap]::new($b.Width, $b.Height); [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$PWD\screen.png") } catch { "no screenshot: $_" }
+$u = Get-ChildItem $dir -Filter uninstall.exe; $p = Start-Process $u.FullName "/S" -PassThru -Wait; Start-Sleep 6; Check "uninstalls completely" (-not (Test-Path "$dir\warlink.exe")) ""; Check "firewall rules are removed" ((netsh advfirewall firewall show rule name=WARLINK | Select-String "Rule Name").Count -eq 0) ""
+exit $bad

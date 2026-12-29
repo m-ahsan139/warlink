@@ -1,0 +1,44 @@
+name: Windows
+on:
+  push: { branches: [main], tags: ["v*"], paths-ignore: ["web/**", "docs/**", "supabase/**", "**.md"] }
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  engine:
+    # Server 2022 shares its kernel generation with Windows 10, Server 2025 with Windows 11 24H2.
+    strategy: { fail-fast: false, matrix: { os: [windows-2022, windows-2025] } }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --release
+      - run: cargo build --release
+      - name: Real adapter, encrypted traffic, relay and broadcast on Windows
+        shell: pwsh
+        run: ./tests/windows.ps1
+  app:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: desktop/src-tauri }
+      - run: npm install --no-audit --no-fund && npx tauri build
+        working-directory: desktop
+      - uses: actions/upload-artifact@v4
+        with: { name: installer, path: desktop/src-tauri/target/release/bundle/nsis/*-setup.exe, if-no-files-found: error }
+  install:
+    needs: app
+    strategy: { fail-fast: false, matrix: { os: [windows-2022, windows-2025] } }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: installer }
+      - name: Install, start, uninstall
+        shell: pwsh
+        run: ./tests/installer.ps1
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "screen-${{ matrix.os }}", path: screen.png, if-no-files-found: ignore }

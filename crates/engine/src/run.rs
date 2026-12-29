@@ -1,4 +1,4 @@
-use crate::{control::{self, Event}, peer::{Path, Peer}, AccessError, Config, Nat, State, Status, MTU};
+use crate::{adapter::Adapter, control::{self, Event}, peer::{Path, Peer}, AccessError, Config, Nat, State, Status};
 use anyhow::{anyhow, bail, Context, Result};
 use boringtun::noise::{handshake::parse_handshake_anon, rate_limiter::RateLimiter, Packet, Tunn, TunnResult};
 use ed25519_dalek::VerifyingKey;
@@ -21,7 +21,7 @@ struct Server { sid: u32, token: [u8; 32], main: SocketAddr, alt: SocketAddr, se
 
 struct Core {
     me: Ticket, secret: StaticSecret, public: PublicKey, id: u64, verify: VerifyingKey, limiter: Arc<RateLimiter>,
-    v4: UdpSocket, v6: Option<UdpSocket>, tun: tun_rs::AsyncDevice,
+    v4: UdpSocket, v6: Option<UdpSocket>, tun: Adapter,
     peers: HashMap<u64, Peer>, by_ip: HashMap<Ipv4Addr, u64>, by_index: HashMap<u32, u64>, next_index: u32,
     server: Option<Server>, was_online: bool, casts: u32, out: Vec<u8>,
 }
@@ -34,7 +34,7 @@ pub async fn run(cfg: Config, mut stop: mpsc::Receiver<()>, status: &watch::Send
     if key32(&me.wg)? != *public.as_bytes() { bail!("This PC's key does not match the one registered on the website. Sign out and in again.") }
     let v4 = bind(socket2::Domain::IPV4, SocketAddr::from(([0, 0, 0, 0], cfg.port))).context("cannot open a UDP port")?; let port = v4.local_addr()?.port();
     let v6 = bind(socket2::Domain::IPV6, SocketAddr::from(([0u16; 8], port))).ok();
-    let tun = adapter(&cfg, &me).context("Cannot create the virtual network adapter")?;
+    let tun = Adapter::open(&cfg, &me).context("Cannot create the virtual network adapter")?;
     status.send_modify(|s| { s.error = None; s.network = Some(me.net.clone()); s.ip = Some(me.ip); s.local_port = port; });
 
     let (ev_tx, mut ev) = mpsc::channel(256); let (cand_tx, cand_rx) = watch::channel(vec![]);
@@ -53,14 +53,6 @@ pub async fn run(cfg: Config, mut stop: mpsc::Receiver<()>, status: &watch::Send
             if n % 5 == 0 { c.publish(status); } n += 1 }
     } }
     ctl.abort(); end
-}
-
-fn adapter(cfg: &Config, me: &Ticket) -> Result<tun_rs::AsyncDevice> {
-    #[allow(unused_mut)]
-    let mut b = tun_rs::DeviceBuilder::new().name(cfg.adapter_name.clone()).ipv4(me.ip, me.prefix, None).mtu(MTU);
-    #[cfg(windows)] // lowest metric: games send their LAN search to the preferred adapter
-    { b = b.with(|o| { o.metric(1).description("WARLINK private gaming network").device_guid(0x57a2_11e0_4c1d_4b6e_9a53_7741_524c_4e4b).ring_capacity(4 << 20); if let Some(f) = &cfg.wintun { o.wintun_file(f.clone()); } }); }
-    Ok(b.build_async()?)
 }
 
 impl Core {
@@ -134,7 +126,7 @@ impl Core {
             match p.tunn.decapsulate(None, if first { b } else { &[] }, &mut buf) {
                 TunnResult::WriteToNetwork(r) => { let r = r.to_vec(); first = false; self.send_peer(id, &r).await; continue }
                 TunnResult::WriteToTunnelV4(d, src) => { // a member may only speak from its own address
-                    if src == p.ticket.ip { p.rx += d.len() as u64; let dst = Ipv4Addr::new(d[16], d[17], d[18], d[19]); if dst == self.me.ip || self.is_cast(dst) { let _ = self.tun.send(d).await; } } }
+                    if src == p.ticket.ip { p.rx += d.len() as u64; let dst = Ipv4Addr::new(d[16], d[17], d[18], d[19]); if dst == self.me.ip || self.is_cast(dst) { let _ = self.tun.send(d, self.me.ip).await; } } }
                 TunnResult::Err(e) => tracing::trace!("wireguard: {e:?}"), _ => {}
             } break
         }

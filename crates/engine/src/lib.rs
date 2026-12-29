@@ -5,6 +5,7 @@
 //! or whenever, no direct path answers. LAN broadcasts are copied to every peer so
 //! that games can find each other's servers.
 
+mod adapter;
 mod control;
 mod peer;
 mod run;
@@ -30,6 +31,8 @@ pub struct Config {
     pub private_key: [u8; 32],
     pub access: AccessSource,
     pub adapter_name: String,
+    /// No adapter: answers pings and UDP by itself. For testing another PC against.
+    pub echo: bool,
     /// Location of wintun.dll on Windows
     pub wintun: Option<String>,
     /// Fixed UDP port, or 0 for any. For people who forward a port by hand.
