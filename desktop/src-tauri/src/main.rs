@@ -52,7 +52,7 @@ async fn connect(handle: tauri::AppHandle, app: State<'_, App>, code: String) ->
     let (mut st, api, id, dev) = (engine.status(), app.api.clone(), network.clone(), device.clone());
     let report = tokio::spawn(async move { let (mut last, mut at) = (String::new(), Instant::now() - Duration::from_secs(60)); loop {
         tokio::time::sleep(Duration::from_secs(2)).await; let s = st.borrow_and_update().clone(); let now = format!("{:?}{:?}{:?}", s.state, s.nat, s.peers.iter().map(|p| (&p.device, p.state, p.path, p.ping_ms.is_some())).collect::<Vec<_>>());
-        if (now != last || at.elapsed() > Duration::from_secs(20)) && send(&api, &id.lock().unwrap().clone(), &dev, &s).await { last = now; at = Instant::now(); } } });
+        let net = id.lock().unwrap().clone(); if (now != last || at.elapsed() > Duration::from_secs(20)) && send(&api, &net, &dev, &s).await { last = now; at = Instant::now(); } } });
     *slot = Some(Link { engine, code, name, report, network, device }); Ok(())
 }
 async fn send(api: &Api, network: &str, device: &str, s: &Status) -> bool {

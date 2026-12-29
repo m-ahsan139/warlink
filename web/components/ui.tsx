@@ -11,10 +11,10 @@ export const Logo = () => <Link href="/" className="cond flex items-center gap-2
 export function Header() {
   const [user, setUser] = useState<boolean>(); const router = useRouter();
   useEffect(() => { const { data } = db().auth.onAuthStateChange((_e, s) => setUser(!!s)); return () => data.subscription.unsubscribe(); }, []);
-  return <header className="border-b border-seam bg-pit"><nav className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 sm:px-6"><Logo /><span className="flex-1" />
+  return <header className="border-b border-seam bg-pit"><nav className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:gap-x-5 sm:px-6"><Logo /><span className="flex-1" />
     <Link href="/guide" className="hidden text-ash hover:text-bone sm:block">Play guide</Link><Link href="/download" className="hidden text-ash hover:text-bone sm:block">Download</Link>
     {user === false && <><Link href="/login" className="text-ash hover:text-bone">Log in</Link><Link href="/signup" className="btn go">Get started</Link></>}
-    {user && <><Link href="/dashboard" className="text-ash hover:text-bone">My networks</Link><Link href="/account" className="text-ash hover:text-bone">Account</Link><button className="text-ash hover:text-bone" aria-label="Log out" title="Log out" onClick={async () => { await db().auth.signOut(); router.push("/"); router.refresh(); }}><LogOut className="size-5" /></button></>}
+    {user && <><Link href="/dashboard" className="text-ash hover:text-bone"><span className="hidden sm:inline">My networks</span><span className="sm:hidden">Networks</span></Link><Link href="/account" className="text-ash hover:text-bone">Account</Link><button className="text-ash hover:text-bone" aria-label="Log out" title="Log out" onClick={async () => { await db().auth.signOut(); router.push("/"); router.refresh(); }}><LogOut className="size-5" /></button></>}
   </nav></header>;
 }
 export const Footer = () => <footer className="border-t border-seam bg-pit text-sm text-ash"><div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-3 px-4 py-6 sm:px-6"><p>WARLINK is an independent project, not connected with Activision or the Call of Duty brand.</p><p className="flex gap-4"><Link href="/guide">Play guide</Link><Link href="/download">Download</Link><a href="https://github.com/m-ahsan139/warlink">Source code</a></p></div></footer>;
